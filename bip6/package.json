@@ -1,0 +1,13 @@
+{
+	"name": "tgwatch-bip6",
+	"version": "0.2.0",
+	"description": "Telegram на часах Amazfit Bip 6 через TG Bridge",
+	"main": "app.js",
+	"license": "ISC",
+	"devDependencies": {
+		"@zeppos/device-types": "^3.0.0"
+	},
+	"dependencies": {
+		"@zeppos/zml": "^0.0.43"
+	}
+}

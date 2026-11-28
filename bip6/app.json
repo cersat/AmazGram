@@ -1,0 +1,60 @@
+{
+	"configVersion": "v3",
+	"app": {
+		"appId": 1080585,
+		"appName": "TG Watch",
+		"appType": "app",
+		"version": {
+			"code": 18,
+			"name": "0.2.0"
+		},
+		"icon": "icon.png",
+		"vender": "sercatdar",
+		"description": "Telegram на часах через TG Bridge"
+	},
+	"permissions": [],
+	"runtime": {
+		"apiVersion": {
+			"compatible": "3.0",
+			"target": "3.0",
+			"minVersion": "3.0"
+		}
+	},
+	"targets": {
+		"tg": {
+			"module": {
+				"page": {
+					"pages": [
+						"page/index",
+						"page/chats",
+						"page/topics",
+						"page/chat",
+						"page/compose"
+					]
+				},
+				"app-side": {
+					"path": "app-side/index"
+				},
+				"setting": {
+					"path": "setting/index"
+				}
+			},
+			"platforms": [
+				{
+					"st": "s",
+					"dw": 390
+				}
+			]
+		}
+	},
+	"i18n": {
+		"ru-RU": {
+			"appName": "TG Watch"
+		},
+		"en-US": {
+			"appName": "TG Watch"
+		}
+	},
+	"defaultLanguage": "ru-RU",
+	"debug": false
+}

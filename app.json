@@ -5,8 +5,8 @@
 		"appName": "TG Watch",
 		"appType": "app",
 		"version": {
-			"code": 17,
-			"name": "0.6.6"
+			"code": 18,
+			"name": "0.2.0"
 		},
 		"icon": "icon.png",
 		"vender": "sercatdar",
@@ -51,6 +51,41 @@
 				}
 			],
 			"designWidth": 336
+		},
+		"bip6": {
+			"module": {
+				"page": {
+					"pages": [
+						"page/index",
+						"page/chats",
+						"page/topics",
+						"page/chat",
+						"page/compose",
+						"page/alarm"
+					]
+				},
+				"app-side": {
+					"path": "app-side/index"
+				},
+				"setting": {
+					"path": "setting/index"
+				}
+			},
+			"platforms": [
+				{
+					"name": "bip6",
+					"deviceSource": 9765121
+				},
+				{
+					"name": "bip6-cn",
+					"deviceSource": 9765120
+				},
+				{
+					"name": "bip6-3",
+					"deviceSource": 10158337
+				}
+			],
+			"designWidth": 390
 		}
 	},
 	"i18n": {
