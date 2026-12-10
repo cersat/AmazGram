@@ -63,9 +63,14 @@ Page(BasePage({
 		const param = JSON.stringify(chat)
 		const by = TOP + 36
 		const refreshW = 90
-		const writeW = W - PAD * 2 - refreshW - 8
+		const callW = chat.private ? 100 : 0
+		const gaps = chat.private ? 16 : 8
+		const writeW = W - PAD * 2 - refreshW - callW - gaps
 		button(head, PAD, by, writeW, 50, 'Написать', () => hmApp.gotoPage({ url: 'page/compose', param }), C.accent, C.accentPress, 22)
-		button(head, PAD + writeW + 8, by, refreshW, 50, 'Обн', () => this.load(true), C.card, C.cardPress, 22)
+		if (chat.private) {
+			button(head, PAD + writeW + 8, by, callW, 50, 'Звонок', () => this.call(chat), C.ok, C.ok, 22, 0x000000)
+		}
+		button(head, W - PAD - refreshW, by, refreshW, 50, 'Обн', () => this.load(true), C.card, C.cardPress, 22)
 
 		this.state.lastSeenChange = getApp()._options.globalData.lastChatChange
 		this.load(true)
@@ -523,6 +528,19 @@ Page(BasePage({
 		req('DELETE', { chat: this.state.chat.id, id: m.id })
 			.then(() => this.refreshNow())
 			.catch((e) => this.flash('Ошибка: ' + e.message))
+	},
+
+	// если звонок уже идёт (в любом чате) — просто открываем его экран, иначе набираем этого собеседника
+	call(chat) {
+		req('CALL_STATE', {}, 8000)
+			.then((s) => {
+				if (s.state !== 'idle' && s.state !== 'ended') {
+					hmApp.gotoPage({ url: 'page/call' })
+					return null
+				}
+				return req('CALL_START', { user: chat.id }, 30000).then(() => hmApp.gotoPage({ url: 'page/call' }))
+			})
+			.catch((e) => this.flash('Звонок: ' + e.message))
 	},
 
 	flash(text) {

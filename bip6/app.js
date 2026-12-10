@@ -1,4 +1,5 @@
 import { BaseApp } from '@zeppos/zml/base-app'
+import { startCallWatcher } from './utils/calls'
 
 App(
 	BaseApp({
@@ -8,9 +9,13 @@ App(
 			lastChatChange: 0,
 			// жесты: коллбэк регистрируется один раз, страница чата подставляет onSwipe
 			gestureRegistered: false,
-			onSwipe: null
+			onSwipe: null,
+			// открыт ли экран звонка: пока открыт, он опрашивает звонок сам
+			callPageOpen: false
 		},
-		onCreate() {},
+		onCreate() {
+			startCallWatcher()
+		},
 		onDestroy() {}
 	})
 )

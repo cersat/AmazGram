@@ -61,9 +61,19 @@ Page({
 		const param = JSON.stringify(chat)
 		const by = TOP + 36
 		const refreshW = 90
-		const writeW = W - PAD * 2 - refreshW - 8
+		// на этих часах нет ни микрофона, ни динамика: в личных чатах кнопка звонка есть, но серая
+		const callW = chat.private ? 90 : 0
+		const gaps = chat.private ? 16 : 8
+		const writeW = W - PAD * 2 - refreshW - callW - gaps
 		button(head, PAD, by, writeW, 50, 'Написать', () => hmApp.gotoPage({ url: 'page/compose', param }), C.accent, C.accentPress, 22)
-		button(head, PAD + writeW + 8, by, refreshW, 50, 'Обн', () => this.load(true), C.card, C.cardPress, 22)
+		if (chat.private) {
+			button(
+				head, PAD + writeW + 8, by, callW, 50, 'Звонок',
+				() => hmUI.showToast({ text: 'В этих часах нет микрофона и динамика' }),
+				0x2a2a2c, 0x2a2a2c, 20, 0x6c6c70
+			)
+		}
+		button(head, W - PAD - refreshW, by, refreshW, 50, 'Обн', () => this.load(true), C.card, C.cardPress, 22)
 
 		this.state.lastSeenChange = getApp()._options.globalData.lastChatChange
 		this.load(true)

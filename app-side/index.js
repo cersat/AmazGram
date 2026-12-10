@@ -88,7 +88,8 @@ async function handle(method, params) {
 				name: short(c.name, 28),
 				unread: c.unread,
 				last: short(c.last, 48),
-				forum: !!c.forum
+				forum: !!c.forum,
+				private: !!c.private
 			}))
 		}
 	}

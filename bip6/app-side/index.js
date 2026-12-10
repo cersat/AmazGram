@@ -86,7 +86,8 @@ async function handle(method, params) {
 				name: short(c.name, 28),
 				unread: c.unread,
 				last: short(c.last, 48),
-				forum: !!c.forum
+				forum: !!c.forum,
+				private: !!c.private
 			}))
 		}
 	}
@@ -141,6 +142,26 @@ async function handle(method, params) {
 		const r = await api('/vote', 'POST', { chat: params.chat, id: params.id, options: params.options })
 		if (r.error) return r
 		return { poll: r.poll ? shortPoll(r.poll) : null }
+	}
+	if (method.indexOf('CALL_') === 0) {
+		let r
+		if (method === 'CALL_STATE') r = await api('/call')
+		else if (method === 'CALL_START') r = await api('/call/start', 'POST', { user: params.user })
+		else if (method === 'CALL_ACCEPT') r = await api('/call/accept', 'POST', {})
+		else if (method === 'CALL_END') r = await api('/call/end', 'POST', {})
+		else if (method === 'CALL_MUTE') r = await api('/call/mute', 'POST', { on: !!params.on })
+		else if (method === 'CALL_ROUTE') r = await api('/call/route', 'POST', { to: params.to })
+		else return { error: 'Неизвестный метод ' + method }
+		if (r.error) return r
+		return {
+			id: r.id,
+			state: r.state,
+			name: short(r.name, 28),
+			seconds: r.seconds || 0,
+			muted: !!r.muted,
+			route: r.route || '?',
+			text: short(r.text, 60)
+		}
 	}
 	if (method === 'QUICK') {
 		const items = setting('quick', DEFAULT_QUICK)

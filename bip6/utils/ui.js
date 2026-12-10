@@ -131,7 +131,7 @@ export function statusText(layer, text, color) {
 	})
 }
 
-export function button(layer, x, y, w, h, text, fn, color, pressColor, size) {
+export function button(layer, x, y, w, h, text, fn, color, pressColor, size, textColor) {
 	return layer.add(hmUI.widget.BUTTON, {
 		x,
 		y,
@@ -142,7 +142,7 @@ export function button(layer, x, y, w, h, text, fn, color, pressColor, size) {
 		press_color: pressColor || C.cardPress,
 		text,
 		text_size: size || 24,
-		color: C.text,
+		color: textColor === undefined ? C.text : textColor,
 		click_func: fn
 	})
 }

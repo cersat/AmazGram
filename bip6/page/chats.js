@@ -69,7 +69,7 @@ Page(BasePage({
 			const open = () => {
 				hmApp.gotoPage({
 					url: chat.forum ? 'page/topics' : 'page/chat',
-					param: JSON.stringify({ id: chat.id, name: chat.name })
+					param: JSON.stringify({ id: chat.id, name: chat.name, private: !!chat.private })
 				})
 			}
 			const hasUnread = chat.unread > 0
