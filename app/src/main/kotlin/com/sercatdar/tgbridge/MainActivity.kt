@@ -38,6 +38,7 @@ class MainActivity : Activity() {
 	private var lastRenderedState: String? = null
 	private var lastRenderedError: String? = null
 	private var lastRenderedBattery: Boolean? = null
+	private var lastRenderedCalls: Boolean? = null
 	private var versionTaps = 0
 
 	private val poll = object : Runnable {
@@ -46,7 +47,8 @@ class MainActivity : Activity() {
 			// render() сносит EditText прямо во время ввода и захлопывает клавиатуру
 			if (BridgeService.lastAuthState != lastRenderedState ||
 				BridgeService.lastError != lastRenderedError ||
-				batteryIgnored() != lastRenderedBattery
+				batteryIgnored() != lastRenderedBattery ||
+				callsGranted() != lastRenderedCalls
 			) {
 				render()
 			}
@@ -96,6 +98,7 @@ class MainActivity : Activity() {
 		lastRenderedState = BridgeService.lastAuthState
 		lastRenderedError = BridgeService.lastError
 		lastRenderedBattery = batteryIgnored()
+		lastRenderedCalls = callsGranted()
 		root.removeAllViews()
 
 		header()
@@ -244,6 +247,7 @@ class MainActivity : Activity() {
 		ui.primary(watch, "Скопировать токен") { copy("Токен TG Bridge", token, "Токен скопирован") }
 
 		notifyCard()
+		callsCard()
 		batteryCard()
 	}
 
@@ -263,6 +267,32 @@ class MainActivity : Activity() {
 			prefs.edit().putBoolean(Notifier.PREF_KEY, !on).apply()
 			render()
 		}
+	}
+
+	// звонки: нужен микрофон, а для вывода звука на часы (Bluetooth-гарнитура) — доступ к Bluetooth
+	private fun callPermissions(): Array<String> {
+		val list = arrayListOf(android.Manifest.permission.RECORD_AUDIO)
+		if (Build.VERSION.SDK_INT >= 31) list.add(android.Manifest.permission.BLUETOOTH_CONNECT)
+		return list.toTypedArray()
+	}
+
+	private fun callsGranted(): Boolean =
+		callPermissions().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+	private fun callsCard() {
+		val card = ui.card(root)
+		if (callsGranted()) {
+			ui.statusRow(card, Palette.ok, "Звонки разрешены", "Звук идёт через телефон на часы по Bluetooth")
+			ui.text(card, "В Zepp включи Bluetooth-звонки для часов: Устройство → Телефон → Bluetooth-звонки. Звонить можно только с Amazfit Bip 6.", 13f, Palette.dim)
+		} else {
+			ui.statusRow(card, Palette.warn, "Для звонков нужны разрешения", "Микрофон и Bluetooth. Без них звонки с часов не заработают.")
+			ui.primary(card, "Разрешить") { requestPermissions(callPermissions(), 2) }
+		}
+	}
+
+	override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+		super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+		render()
 	}
 
 	private fun batteryCard() {

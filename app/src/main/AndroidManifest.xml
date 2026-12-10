@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:tools="http://schemas.android.com/tools">
 
 	<uses-permission android:name="android.permission.INTERNET" />
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -8,6 +9,15 @@
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 	<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 	<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+	<uses-permission android:name="android.permission.RECORD_AUDIO" />
+	<!-- библиотека звонков просит камеру, а видеозвонков у нас нет -->
+	<uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+	<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+	<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+	<uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+	<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
 	<application
 		android:allowBackup="false"
@@ -33,7 +43,20 @@
 		<service
 			android:name=".BridgeService"
 			android:exported="false"
-			android:foregroundServiceType="dataSync" />
+			android:foregroundServiceType="dataSync|phoneCall|microphone" />
+
+		<service
+			android:name=".CallConnectionService"
+			android:exported="true"
+			android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+			<intent-filter>
+				<action android:name="android.telecom.ConnectionService" />
+			</intent-filter>
+		</service>
+
+		<receiver
+			android:name=".CallActionReceiver"
+			android:exported="false" />
 
 		<receiver
 			android:name=".BootReceiver"

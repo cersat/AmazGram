@@ -11,7 +11,8 @@ import org.json.JSONObject
 class BridgeHttpServer(
 	port: Int,
 	private val token: String,
-	private val session: TdSession
+	private val session: TdSession,
+	private val calls: CallManager
 ) : NanoHTTPD("127.0.0.1", port) {
 
 	// каждый запрос пишем в журнал приложения: метод, путь, параметры, статус, время и начало ответа
@@ -21,7 +22,8 @@ class BridgeHttpServer(
 		val response = handle(s)
 		val query = s.parms.entries.joinToString("&") { "${it.key}=${it.value}" }
 		val took = System.currentTimeMillis() - started
-		DiagLog.add("HTTP ${s.method} ${s.uri}${if (query.isNotEmpty()) "?$query" else ""} -> ${response.status.requestStatus} за ${took}мс: ${lastBody.take(160)}")
+		// опрос состояния звонка идёт каждые пару секунд — в журнале он только вытеснил бы всё остальное
+		if (s.uri != "/call") DiagLog.add("HTTP ${s.method} ${s.uri}${if (query.isNotEmpty()) "?$query" else ""} -> ${response.status.requestStatus} за ${took}мс: ${lastBody.take(160)}")
 		return response
 	}
 
@@ -84,6 +86,12 @@ class BridgeHttpServer(
 						val idx = options?.optString(0)?.toIntOrNull() ?: 0
 						json(session.vote(b.optLong("chat"), b.optLong("id"), idx))
 					}
+					"/call" -> json(calls.snapshot())
+					"/call/start" -> json(calls.start(body(s).optLong("user")))
+					"/call/accept" -> { body(s); json(calls.accept()) }
+					"/call/end" -> { body(s); json(calls.end()) }
+					"/call/mute" -> json(calls.setMuted(body(s).optBoolean("on")))
+					"/call/route" -> json(calls.setRoute(body(s).optString("to", "bt")))
 					else -> json(JSONObject().apply { put("ok", false); put("error", "not found") }, Response.Status.NOT_FOUND)
 				}
 			}

@@ -6,9 +6,11 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,20 +35,55 @@ class BridgeService : Service() {
 		// ссылка на живую TdSession, чтобы MainActivity могла отправить туда номер/код/пароль,
 		// не запуская вторую параллельную сессию TDLib
 		var activeSession: TdSession? = null
+
+		@Volatile private var instance: BridgeService? = null
+
+		/**
+		 * На время звонка сервис объявляет себя ещё и службой телефонного звонка с микрофоном —
+		 * без этого Android 11+ не отдаёт микрофон приложению в фоне. Если система отказала
+		 * (нет разрешения и т.п.), остаёмся в обычном режиме: звонок всё равно попробует пойти.
+		 */
+		fun setCallMode(on: Boolean) {
+			instance?.applyCallMode(on)
+		}
+	}
+
+	private fun applyCallMode(on: Boolean) {
+		try {
+			var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+			if (on) {
+				if (Build.VERSION.SDK_INT >= 29) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+				if (Build.VERSION.SDK_INT >= 30) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+			}
+			ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(currentText()), type)
+		} catch (e: Exception) {
+			DiagLog.add("Режим звонка сервиса (${if (on) "вкл" else "выкл"}): ${e.javaClass.simpleName}: ${e.message}")
+			if (on) {
+				// запасной вариант: только обычный тип, чтобы сервис не упал
+				try {
+					ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(currentText()), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+				} catch (e2: Exception) {
+					DiagLog.add("Откат типа сервиса: ${e2.message}")
+				}
+			}
+		}
 	}
 
 	private lateinit var prefs: SharedPreferences
 	private lateinit var session: TdSession
 	private var httpServer: BridgeHttpServer? = null
+	private lateinit var calls: CallManager
 	private val scope = CoroutineScope(Dispatchers.IO + Job())
 
 	override fun onCreate() {
 		super.onCreate()
 		prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
 		createChannel()
-		startForeground(NOTIF_ID, buildNotification("Запуск..."))
+		ServiceCompat.startForeground(this, NOTIF_ID, buildNotification("Запуск..."), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+		instance = this
 
 		val notifier = Notifier(applicationContext, prefs)
+		calls = CallManager(applicationContext, scope)
 		session = TdSession(
 			applicationContext, prefs,
 			onAuthState = { state ->
@@ -54,8 +91,11 @@ class BridgeService : Service() {
 				updateNotification()
 			},
 			onIncoming = { chatId, title, from, text, unread -> notifier.post(chatId, title, from, text, unread) },
-			onChatRead = { chatId -> notifier.clear(chatId) }
+			onChatRead = { chatId -> notifier.clear(chatId) },
+			onCallUpdate = { call -> calls.onTdCall(call) },
+			onCallSignaling = { id, data -> calls.onTdSignaling(id, data) }
 		)
+		calls.attach(session)
 		activeSession = session
 		session.start(scope)
 
@@ -63,7 +103,7 @@ class BridgeService : Service() {
 		if (token.isNullOrBlank()) {
 			lastError = "Токен не задан — открой приложение и введи его"
 		} else {
-			httpServer = BridgeHttpServer(8787, token, session)
+			httpServer = BridgeHttpServer(8787, token, session, calls)
 			try {
 				httpServer?.start()
 			} catch (e: Exception) {
@@ -77,7 +117,7 @@ class BridgeService : Service() {
 		// и (пере)поднимаем HTTP-сервер, если он ещё не запущен
 		val token = prefs.getString("token", null)
 		if (!token.isNullOrBlank() && httpServer == null) {
-			httpServer = BridgeHttpServer(8787, token, session)
+			httpServer = BridgeHttpServer(8787, token, session, calls)
 			try {
 				httpServer?.start()
 				lastError = null
@@ -90,8 +130,10 @@ class BridgeService : Service() {
 
 	override fun onDestroy() {
 		httpServer?.stop()
+		calls.release()
 		session.close()
 		activeSession = null
+		instance = null
 		super.onDestroy()
 	}
 
@@ -119,16 +161,17 @@ class BridgeService : Service() {
 			.build()
 	}
 
+	private fun currentText(): String = when (lastAuthState) {
+		"ready" -> "Подключено · порт 8787"
+		"wait_phone" -> "Нужен номер телефона — открой приложение"
+		"wait_code" -> "Нужен код подтверждения — открой приложение"
+		"wait_password" -> "Нужен пароль (2FA) — открой приложение"
+		"closed" -> "Отключено"
+		else -> "Подключение..."
+	}
+
 	private fun updateNotification() {
-		val text = when (lastAuthState) {
-			"ready" -> "Подключено · порт 8787"
-			"wait_phone" -> "Нужен номер телефона — открой приложение"
-			"wait_code" -> "Нужен код подтверждения — открой приложение"
-			"wait_password" -> "Нужен пароль (2FA) — открой приложение"
-			"closed" -> "Отключено"
-			else -> "Подключение..."
-		}
 		val manager = getSystemService(NotificationManager::class.java)
-		manager.notify(NOTIF_ID, buildNotification(text))
+		manager.notify(NOTIF_ID, buildNotification(currentText()))
 	}
 }

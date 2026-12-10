@@ -33,7 +33,11 @@ class TdSession(
 	// новое входящее в незаглушённом чате: (chatId, название чата, отправитель, текст, непрочитанных)
 	private val onIncoming: (Long, String, String, String, Int) -> Unit = { _, _, _, _, _ -> },
 	// все сообщения чата прочитаны
-	private val onChatRead: (Long) -> Unit = {}
+	private val onChatRead: (Long) -> Unit = {},
+	// любое изменение состояния звонка (TDLib шлёт полный объект Call)
+	private val onCallUpdate: (TdApi.Call) -> Unit = {},
+	// служебные данные звонка от собеседника: (id звонка, байты) — их надо отдать в ntgcalls
+	private val onCallSignaling: (Int, ByteArray) -> Unit = { _, _ -> }
 ) {
 	private val client: TdClient
 	private var ready = false
@@ -94,6 +98,8 @@ class TdSession(
 					is TdApi.UpdateChatFolders -> lastFolders = update.chatFolders
 					is TdApi.UpdateSupergroup -> forumCache[update.supergroup.id] = update.supergroup.isForum
 					is TdApi.UpdateNewMessage -> recordAlert(update.message)
+					is TdApi.UpdateCall -> onCallUpdate(update.call)
+					is TdApi.UpdateNewCallSignalingData -> onCallSignaling(update.callId, update.data)
 					is TdApi.UpdateChatReadInbox -> if (update.unreadCount == 0) onChatRead(update.chatId)
 					is TdApi.UpdateNewChat -> {
 						chatCache[update.chat.id] = update.chat
@@ -411,6 +417,8 @@ class TdSession(
 				put("unread", chat.unreadCount)
 				put("last", chat.lastMessage?.let { cut(messageText(it), 48) } ?: "")
 				put("forum", isForum(chat))
+				// звонок возможен только в личном чате, id такого чата совпадает с id пользователя
+				put("private", chat.type is TdApi.ChatTypePrivate)
 			})
 		}
 		return JSONObject().apply {
@@ -564,6 +572,36 @@ class TdSession(
 		} catch (e: Exception) {
 			JSONObject().apply { put("ok", false); put("error", e.message ?: "не удалось проголосовать") }
 		}
+	}
+
+	// --- звонки ----------------------------------------------------------------------------
+
+	/** Имя пользователя для экрана звонка. */
+	suspend fun userName(userId: Long): String {
+		return try {
+			val user = client.send(TdApi.GetUser(userId)) as? TdApi.User
+			listOfNotNull(user?.firstName, user?.lastName).joinToString(" ").ifBlank { "?" }
+		} catch (e: Exception) {
+			"?"
+		}
+	}
+
+	/** Исходящий звонок. Возвращает id звонка в TDLib; дальше всё идёт через onCallUpdate. */
+	suspend fun createCall(userId: Long, protocol: TdApi.CallProtocol): Int {
+		val id = client.send(TdApi.CreateCall(userId, protocol, false)) as TdApi.CallId
+		return id.id
+	}
+
+	suspend fun acceptCall(callId: Int, protocol: TdApi.CallProtocol) {
+		client.send(TdApi.AcceptCall(callId, protocol))
+	}
+
+	suspend fun discardCall(callId: Int, disconnected: Boolean, durationSec: Int) {
+		client.send(TdApi.DiscardCall(callId, disconnected, "", durationSec, false, 0L))
+	}
+
+	suspend fun sendCallSignaling(callId: Int, data: ByteArray) {
+		client.send(TdApi.SendCallSignalingData(callId, data))
 	}
 
 	fun close() {

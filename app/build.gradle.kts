@@ -11,8 +11,14 @@ android {
 		applicationId = "com.sercatdar.tgbridge"
 		minSdk = 26
 		targetSdk = 34
-		versionCode = 18
-		versionName = "0.1.18"
+		versionCode = 19
+		versionName = "0.1.19"
+
+		// нативные библиотеки TDLib и звонков весят десятки мегабайт на каждую архитектуру;
+		// x86 нужен только эмуляторам
+		ndk {
+			abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+		}
 	}
 
 	// Один и тот же ключ локально и на GitHub, иначе Android не даст обновить установленное
@@ -64,6 +70,11 @@ dependencies {
 
 	// встроенный HTTP-сервер для эндпоинтов часов
 	implementation("org.nanohttpd:nanohttpd:2.3.1")
+	// звук звонков Telegram (WebRTC внутри, нативные библиотеки на все ABI); pom тянет свой
+	// kotlin-stdlib 2.x, а проект на Kotlin 1.9 — оставляем только наш
+	implementation("io.github.pytgcalls:ntgcalls:3.0.7") {
+		exclude(group = "org.jetbrains.kotlin")
+	}
 
 	// та же JSON-библиотека, что и в остальном Android SDK
 	implementation("org.json:json:20240303")
