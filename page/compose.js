@@ -1,42 +1,24 @@
-import { W, PAD, C, hideStatusBar, req, Layer, button } from '../utils/ui'
-
-// клавиши-символы занимают ячейки 0..32, служебные всегда в 33..35
-const LETTERS = {
-	ru: 'йцукенгшщзхъфывапролджэячсмитьбюё'.split(''),
-	en: 'qwertyuiopasdfghjklzxcvbnm.,?!\'-:'.split(''),
-	num: '1234567890.,?!-+=/():;"@#%*_~&\'<>'.split('')
-}
-
-const LAYOUTS = [
-	{ keys: LETTERS.ru, next: 'EN' },
-	{ keys: LETTERS.en, next: '123' },
-	{ keys: LETTERS.num, next: 'Шаб' },
-	{ tpl: true, next: 'РУ' }
-]
+import { W, H, PAD, C, hideStatusBar, req, Layer, button } from '../utils/ui'
+import { getText } from '../lib/amazkeyboard'
 
 const COLS = 6
+const ROWS = 7
 const GRID_X = 6
-const GRID_Y = 112 // ниже строки контекста (ответ/редактирование)
+const GRID_Y = 96 // ниже строки контекста (ответ/редактирование) и поля с текстом
 const KEY_W = Math.floor((W - GRID_X * 2) / COLS)
-const KEY_H = 44
-const TPL_ROWS = 5
+const KEY_H = Math.min(48, Math.floor((H - GRID_Y - 4) / ROWS))
+const TPL_ROWS = ROWS - 1 // последний ряд занят кнопкой возврата
 const TPL_SHORT = 13 // шаблон до стольких символов занимает пол-ряда
 const MAX_LEN = 300
-
-function cellPos(i) {
-	return {
-		x: GRID_X + (i % COLS) * KEY_W + 2,
-		y: GRID_Y + Math.floor(i / COLS) * KEY_H + 2
-	}
-}
 
 Page({
 	state: {
 		chat: null,
 		text: '',
-		layout: 0,
+		kb: null,
+		tpl: null,
+		tplOpen: false,
 		preview: null,
-		sets: [],
 		sending: false,
 		editId: null
 	},
@@ -77,7 +59,7 @@ Page({
 		ui.add(hmUI.widget.FILL_RECT, {
 			x: PAD + 4,
 			y: 36,
-			w: W - PAD * 2 - 8 - 92,
+			w: W - PAD * 2 - 8,
 			h: 48,
 			radius: 12,
 			color: C.card
@@ -85,7 +67,7 @@ Page({
 		this.state.preview = ui.add(hmUI.widget.TEXT, {
 			x: PAD + 14,
 			y: 36,
-			w: W - PAD * 2 - 28 - 92,
+			w: W - PAD * 2 - 28,
 			h: 48,
 			color: C.text,
 			text_size: 22,
@@ -93,54 +75,51 @@ Page({
 			align_v: hmUI.align.CENTER_V,
 			text: '|'
 		})
-		button(ui, W - PAD - 4 - 86, 36, 86, 48, 'Отпр', () => this.send(), C.accent, C.accentPress, 22)
 
-		LAYOUTS.forEach((layout, li) => {
-			const set = new Layer()
-			if (layout.keys) {
-				layout.keys.forEach((ch, i) => {
-					const p = cellPos(i)
-					button(set, p.x, p.y, KEY_W - 4, KEY_H - 4, ch, () => this.type(ch), C.card, C.accentPress, 26)
-				})
-			}
-			this.addControls(set, 33, layout.next)
-			if (li !== 0) this.showSet(set, false)
-			this.state.sets.push(set)
+		this.state.kb = getText({
+			hmUI,
+			x: GRID_X,
+			y: GRID_Y,
+			w: KEY_W * COLS,
+			h: KEY_H * ROWS,
+			text: this.state.text,
+			maxLen: MAX_LEN,
+			onChange: (t) => {
+				this.state.text = t
+				if (!this.state.sending) this.updatePreview()
+			},
+			onSend: () => this.send(),
+			extraKey: { label: 'Шаб', onPress: () => this.showTemplates(true) }
 		})
 
+		// шаблоны лежат отдельным слоем поверх клавиатуры и прячутся, пока он не открыт
+		this.state.tpl = new Layer()
+		const backY = GRID_Y + (ROWS - 1) * KEY_H + 2
+		button(this.state.tpl, GRID_X + 2, backY, KEY_W * COLS - 4, KEY_H - 4, 'Назад', () => this.showTemplates(false), 0x3a3a3c, C.accentPress, 20)
+		this.state.tpl.setVisible(false)
 		this.loadTemplates()
+
 		if (this.state.text) this.updatePreview()
 	},
 
-	addControls(set, start, nextLabel) {
-		const ctl = 0x3a3a3c
-		let p = cellPos(start)
-		button(set, p.x, p.y, KEY_W - 4, KEY_H - 4, 'DEL', () => this.backspace(), ctl, C.accentPress, 20)
-		p = cellPos(start + 1)
-		button(set, p.x, p.y, KEY_W - 4, KEY_H - 4, '', () => this.space(), ctl, C.accentPress, 20)
-		p = cellPos(start + 2)
-		button(set, p.x, p.y, KEY_W - 4, KEY_H - 4, nextLabel, () => this.switchLayout(), ctl, C.accentPress, 20)
-	},
-
-	showSet(set, visible) {
-		set.items.forEach((w) => w.setProperty(hmUI.prop.VISIBLE, visible))
+	showTemplates(open) {
+		this.state.tplOpen = open
+		this.state.kb.setVisible(!open)
+		this.state.tpl.setVisible(open)
 	},
 
 	loadTemplates() {
-		const tplIndex = LAYOUTS.findIndex((l) => l.tpl)
-		const set = this.state.sets[tplIndex]
 		req('QUICK')
-			.then((r) => this.buildTemplates(set, r.items || []))
-			.catch(() => this.buildTemplates(set, []))
-			.then(() => {
-				if (this.state.layout !== tplIndex) this.showSet(set, false)
-			})
+			.then((r) => this.buildTemplates(r.items || []))
+			.catch(() => this.buildTemplates([]))
+			.then(() => this.state.tpl.setVisible(this.state.tplOpen))
 	},
 
-	// раскладываем шаблоны по 5 рядам: короткие по два в ряд, длинные на весь ряд
-	buildTemplates(set, items) {
+	// раскладываем шаблоны по рядам: короткие по два в ряд, длинные на весь ряд
+	buildTemplates(items) {
+		const set = this.state.tpl
 		const fullW = KEY_W * COLS - 4
-		const halfW = Math.floor(KEY_W * COLS / 2) - 4
+		const halfW = Math.floor((KEY_W * COLS) / 2) - 4
 		if (!items.length) {
 			set.add(hmUI.widget.TEXT, {
 				x: GRID_X,
@@ -178,44 +157,11 @@ Page({
 		}
 	},
 
-	type(ch) {
-		if (this.state.sending) return
-		let t = this.state.text
-		if (t.length >= MAX_LEN) return
-		// заглавная в начале и после конца предложения
-		const cap = t.length === 0 || /[.!?]\s$/.test(t)
-		t += cap ? ch.toUpperCase() : ch
-		this.state.text = t
-		this.updatePreview()
-	},
-
 	insert(tpl) {
 		if (this.state.sending) return
 		let t = this.state.text
 		if (t.length && t[t.length - 1] !== ' ') t += ' '
-		t = (t + tpl).slice(0, MAX_LEN)
-		this.state.text = t
-		this.updatePreview()
-	},
-
-	backspace() {
-		if (this.state.sending) return
-		this.state.text = this.state.text.slice(0, -1)
-		this.updatePreview()
-	},
-
-	space() {
-		if (this.state.sending) return
-		const t = this.state.text
-		if (t.length && t[t.length - 1] !== ' ') this.state.text = t + ' '
-		this.updatePreview()
-	},
-
-	switchLayout() {
-		const sets = this.state.sets
-		this.showSet(sets[this.state.layout], false)
-		this.state.layout = (this.state.layout + 1) % LAYOUTS.length
-		this.showSet(sets[this.state.layout], true)
+		this.state.kb.setValue(t + tpl)
 	},
 
 	updatePreview(override) {

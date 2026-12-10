@@ -1,44 +1,28 @@
 import { hmUI, hmApp } from '../utils/compat'
+import { createKeyboard, deleteKeyboard, inputType } from '@zos/ui'
 import { BasePage } from '@zeppos/zml/base-page'
-import { W, PAD, C, hideStatusBar, req, Layer, button } from '../utils/ui'
+import { W, H, PAD, C, hideStatusBar, req, Layer, button } from '../utils/ui'
 
-// клавиши-символы занимают ячейки 0..32, служебные всегда в 33..35
-const LETTERS = {
-	ru: 'йцукенгшщзхъфывапролджэячсмитьбюё'.split(''),
-	en: 'qwertyuiopasdfghjklzxcvbnm.,?!\'-:'.split(''),
-	num: '1234567890.,?!-+=/():;"@#%*_~&\'<>'.split('')
-}
-
-const LAYOUTS = [
-	{ keys: LETTERS.ru, next: 'EN' },
-	{ keys: LETTERS.en, next: '123' },
-	{ keys: LETTERS.num, next: 'Шаб' },
-	{ tpl: true, next: 'РУ' }
-]
-
-const COLS = 6
+// Ввод текста — системная клавиатура Zepp OS (createKeyboard, API_LEVEL 4.0+). Страница показывает
+// набранный текст, кнопки «Ввод» и «Отправить» и шаблоны: системная клавиатура шаблонов не умеет.
 const GRID_X = 6
-const GRID_Y = 112 // ниже строки контекста (ответ/редактирование)
-const KEY_W = Math.floor((W - GRID_X * 2) / COLS)
-const KEY_H = 44
-const TPL_ROWS = 5
+const FIELD_Y = 36
+const FIELD_H = 100
+const BTN_Y = FIELD_Y + FIELD_H + 8
+const BTN_H = 50
+const TPL_Y = BTN_Y + BTN_H + 8
+const KEY_H = 48
+const TPL_ROWS = Math.max(1, Math.floor((H - TPL_Y - 6) / KEY_H))
 const TPL_SHORT = 13 // шаблон до стольких символов занимает пол-ряда
+const TAIL = 90 // в поле показываем хвост длинного текста
 const MAX_LEN = 300
-
-function cellPos(i) {
-	return {
-		x: GRID_X + (i % COLS) * KEY_W + 2,
-		y: GRID_Y + Math.floor(i / COLS) * KEY_H + 2
-	}
-}
 
 Page(BasePage({
 	state: {
 		chat: null,
 		text: '',
-		layout: 0,
 		preview: null,
-		sets: [],
+		tpl: null,
 		sending: false,
 		editId: null
 	},
@@ -53,6 +37,8 @@ Page(BasePage({
 			this.state.editId = this.state.chat.editId
 			this.state.text = this.state.chat.editText || ''
 		}
+		// «Написать» сразу открывает клавиатуру; отмена оставляет страницу с шаблонами
+		this.openKeyboard()
 	},
 
 	build() {
@@ -78,76 +64,68 @@ Page(BasePage({
 
 		ui.add(hmUI.widget.FILL_RECT, {
 			x: PAD + 4,
-			y: 36,
-			w: W - PAD * 2 - 8 - 92,
-			h: 48,
+			y: FIELD_Y,
+			w: W - PAD * 2 - 8,
+			h: FIELD_H,
 			radius: 12,
 			color: C.card
 		})
 		this.state.preview = ui.add(hmUI.widget.TEXT, {
 			x: PAD + 14,
-			y: 36,
-			w: W - PAD * 2 - 28 - 92,
-			h: 48,
+			y: FIELD_Y + 4,
+			w: W - PAD * 2 - 28,
+			h: FIELD_H - 8,
 			color: C.text,
 			text_size: 22,
-			align_h: hmUI.align.RIGHT,
-			align_v: hmUI.align.CENTER_V,
-			text: '|'
-		})
-		button(ui, W - PAD - 4 - 86, 36, 86, 48, 'Отпр', () => this.send(), C.accent, C.accentPress, 22)
-
-		LAYOUTS.forEach((layout, li) => {
-			const set = new Layer()
-			if (layout.keys) {
-				layout.keys.forEach((ch, i) => {
-					const p = cellPos(i)
-					button(set, p.x, p.y, KEY_W - 4, KEY_H - 4, ch, () => this.type(ch), C.card, C.accentPress, 26)
-				})
-			}
-			this.addControls(set, 33, layout.next)
-			if (li !== 0) this.showSet(set, false)
-			this.state.sets.push(set)
+			align_h: hmUI.align.LEFT,
+			align_v: hmUI.align.TOP,
+			text_style: hmUI.text_style.WRAP,
+			text: ''
 		})
 
+		const half = Math.floor((W - PAD * 2 - 8) / 2)
+		button(ui, PAD + 4, BTN_Y, half - 4, BTN_H, 'Ввод', () => this.openKeyboard(), 0x3a3a3c, C.accentPress, 22)
+		button(ui, PAD + 4 + half + 4, BTN_Y, half - 4, BTN_H, 'Отправить', () => this.send(), C.accent, C.accentPress, 22)
+
+		this.state.tpl = new Layer()
 		this.loadTemplates()
-		if (this.state.text) this.updatePreview()
+		this.updatePreview()
 	},
 
-	addControls(set, start, nextLabel) {
-		const ctl = 0x3a3a3c
-		let p = cellPos(start)
-		button(set, p.x, p.y, KEY_W - 4, KEY_H - 4, 'DEL', () => this.backspace(), ctl, C.accentPress, 20)
-		p = cellPos(start + 1)
-		button(set, p.x, p.y, KEY_W - 4, KEY_H - 4, '', () => this.space(), ctl, C.accentPress, 20)
-		p = cellPos(start + 2)
-		button(set, p.x, p.y, KEY_W - 4, KEY_H - 4, nextLabel, () => this.switchLayout(), ctl, C.accentPress, 20)
+	openKeyboard() {
+		if (this.state.sending) return
+		createKeyboard({
+			inputType: inputType.CHAR,
+			text: this.state.text,
+			onComplete: (_, result) => {
+				deleteKeyboard()
+				this.setText(String((result && result.data) || '').slice(0, MAX_LEN))
+			},
+			onCancel: () => deleteKeyboard()
+		})
 	},
 
-	showSet(set, visible) {
-		set.items.forEach((w) => w.setProperty(hmUI.prop.VISIBLE, visible))
+	setText(text) {
+		this.state.text = text
+		if (!this.state.sending) this.updatePreview()
 	},
 
 	loadTemplates() {
-		const tplIndex = LAYOUTS.findIndex((l) => l.tpl)
-		const set = this.state.sets[tplIndex]
 		req('QUICK')
-			.then((r) => this.buildTemplates(set, r.items || []))
-			.catch(() => this.buildTemplates(set, []))
-			.then(() => {
-				if (this.state.layout !== tplIndex) this.showSet(set, false)
-			})
+			.then((r) => this.buildTemplates(r.items || []))
+			.catch(() => this.buildTemplates([]))
 	},
 
-	// раскладываем шаблоны по 5 рядам: короткие по два в ряд, длинные на весь ряд
-	buildTemplates(set, items) {
-		const fullW = KEY_W * COLS - 4
-		const halfW = Math.floor(KEY_W * COLS / 2) - 4
+	// раскладываем шаблоны по рядам: короткие по два в ряд, длинные на весь ряд
+	buildTemplates(items) {
+		const set = this.state.tpl
+		const fullW = W - GRID_X * 2 - 4
+		const halfW = Math.floor((W - GRID_X * 2) / 2) - 4
 		if (!items.length) {
 			set.add(hmUI.widget.TEXT, {
 				x: GRID_X,
-				y: GRID_Y + 40,
-				w: KEY_W * COLS,
+				y: TPL_Y + 20,
+				w: W - GRID_X * 2,
 				h: 120,
 				color: C.dim,
 				text_size: 22,
@@ -169,7 +147,7 @@ Page(BasePage({
 				if (row >= TPL_ROWS) break
 			}
 			const x = GRID_X + 2 + (half === 1 ? halfW + 4 : 0)
-			const y = GRID_Y + row * KEY_H + 2
+			const y = TPL_Y + row * KEY_H
 			button(set, x, y, wide ? fullW : halfW, KEY_H - 4, t, () => this.insert(t), C.card, C.accentPress, 20)
 			if (wide || half === 1) {
 				row++
@@ -180,51 +158,17 @@ Page(BasePage({
 		}
 	},
 
-	type(ch) {
-		if (this.state.sending) return
-		let t = this.state.text
-		if (t.length >= MAX_LEN) return
-		// заглавная в начале и после конца предложения
-		const cap = t.length === 0 || /[.!?]\s$/.test(t)
-		t += cap ? ch.toUpperCase() : ch
-		this.state.text = t
-		this.updatePreview()
-	},
-
 	insert(tpl) {
 		if (this.state.sending) return
 		let t = this.state.text
 		if (t.length && t[t.length - 1] !== ' ') t += ' '
-		t = (t + tpl).slice(0, MAX_LEN)
-		this.state.text = t
-		this.updatePreview()
-	},
-
-	backspace() {
-		if (this.state.sending) return
-		this.state.text = this.state.text.slice(0, -1)
-		this.updatePreview()
-	},
-
-	space() {
-		if (this.state.sending) return
-		const t = this.state.text
-		if (t.length && t[t.length - 1] !== ' ') this.state.text = t + ' '
-		this.updatePreview()
-	},
-
-	switchLayout() {
-		const sets = this.state.sets
-		this.showSet(sets[this.state.layout], false)
-		this.state.layout = (this.state.layout + 1) % LAYOUTS.length
-		this.showSet(sets[this.state.layout], true)
+		this.setText((t + tpl).slice(0, MAX_LEN))
 	},
 
 	updatePreview(override) {
 		const t = override !== undefined ? override : this.state.text
-		// в поле влезает ~16 символов — показываем хвост
-		const tail = t.length > 16 ? '..' + t.slice(-15) : t
-		this.state.preview.setProperty(hmUI.prop.TEXT, tail + (override !== undefined ? '' : '|'))
+		const tail = t.length > TAIL ? '..' + t.slice(-(TAIL - 2)) : t
+		this.state.preview.setProperty(hmUI.prop.TEXT, tail || 'Нажми «Ввод»')
 	},
 
 	send() {

@@ -5,8 +5,8 @@
 		"appName": "TG Watch",
 		"appType": "app",
 		"version": {
-			"code": 18,
-			"name": "0.2.0"
+			"code": 19,
+			"name": "0.2.1"
 		},
 		"icon": "icon.png",
 		"vender": "sercatdar",
@@ -15,9 +15,9 @@
 	"permissions": [],
 	"runtime": {
 		"apiVersion": {
-			"compatible": "3.0",
-			"target": "3.0",
-			"minVersion": "3.0"
+			"compatible": "4.0",
+			"target": "4.0",
+			"minVersion": "4.0"
 		}
 	},
 	"targets": {
