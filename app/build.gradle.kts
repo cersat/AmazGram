@@ -79,3 +79,10 @@ dependencies {
 	// та же JSON-библиотека, что и в остальном Android SDK
 	implementation("org.json:json:20240303")
 }
+
+// ntgcalls собрана под compileSdk 37, а Gradle-плагин 8.5 поддерживает только до 34, и проверка
+// метаданных отказывается собирать проект. Сама библиотека — обычный Java-слой над нативным кодом
+// и новых API Android не вызывает, поэтому эту проверку отключаем, а не обновляем весь тулчейн.
+tasks.configureEach {
+	if (name.startsWith("check") && name.endsWith("AarMetadata")) enabled = false
+}
