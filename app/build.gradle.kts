@@ -71,8 +71,9 @@ dependencies {
 	// встроенный HTTP-сервер для эндпоинтов часов
 	implementation("org.nanohttpd:nanohttpd:2.3.1")
 	// звук звонков Telegram (WebRTC внутри, нативные библиотеки на все ABI); pom тянет свой
-	// kotlin-stdlib 2.x, а проект на Kotlin 1.9 — оставляем только наш
-	implementation("io.github.pytgcalls:ntgcalls:3.0.7") {
+	// kotlin-stdlib 2.x, а проект на Kotlin 1.9 — оставляем только наш.
+	// Не выше 3.0.5: с 3.0.6 webrtc.jar внутри собран под Java 25, и D8 из AGP 8.5 его не дексит
+	implementation("io.github.pytgcalls:ntgcalls:3.0.5") {
 		exclude(group = "org.jetbrains.kotlin")
 	}
 
@@ -80,7 +81,7 @@ dependencies {
 	implementation("org.json:json:20240303")
 }
 
-// ntgcalls собрана под compileSdk 37, а Gradle-плагин 8.5 поддерживает только до 34, и проверка
+// ntgcalls собрана под compileSdk 36, а Gradle-плагин 8.5 поддерживает только до 34, и проверка
 // метаданных отказывается собирать проект. Сама библиотека — обычный Java-слой над нативным кодом
 // и новых API Android не вызывает, поэтому эту проверку отключаем, а не обновляем весь тулчейн.
 tasks.configureEach {
