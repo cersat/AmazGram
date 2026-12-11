@@ -71,10 +71,13 @@ dependencies {
 	// встроенный HTTP-сервер для эндпоинтов часов
 	implementation("org.nanohttpd:nanohttpd:2.3.1")
 	// звук звонков Telegram (WebRTC внутри, нативные библиотеки на все ABI); pom тянет свой
-	// kotlin-stdlib 2.x, а проект на Kotlin 1.9 — оставляем только наш.
+	// kotlin-stdlib 2.x и androidx.annotation 1.10, который тоже тащит stdlib 2.x, а проект на
+	// Kotlin 1.9 — оставляем только наши. Сама библиотека берёт из annotation лишь
+	// Nullable/NonNull/GuardedBy/RequiresApi/VisibleForTesting, они есть и в старых версиях.
 	// Не выше 3.0.5: с 3.0.6 webrtc.jar внутри собран под Java 25, и D8 из AGP 8.5 его не дексит
 	implementation("io.github.pytgcalls:ntgcalls:3.0.5") {
 		exclude(group = "org.jetbrains.kotlin")
+		exclude(group = "androidx.annotation")
 	}
 
 	// та же JSON-библиотека, что и в остальном Android SDK
