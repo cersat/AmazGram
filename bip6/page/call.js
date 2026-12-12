@@ -37,7 +37,8 @@ Page(BasePage({
 		clockWidget: null,
 		note: '',
 		noteAt: 0,
-		busy: false
+		busy: false,
+		leaving: false
 	},
 
 	build() {
@@ -56,8 +57,18 @@ Page(BasePage({
 		if (this.state.endTimer) clearTimeout(this.state.endTimer)
 	},
 
+	// уходим с экрана звонка ровно один раз: иначе ответ «idle», пришедший до срабатывания
+	// endTimer, и сам endTimer дважды вызовут goBack и закроют ещё и страницу под звонком
+	leave() {
+		if (this.state.leaving) return
+		this.state.leaving = true
+		if (this.state.pollTimer) clearInterval(this.state.pollTimer)
+		if (this.state.endTimer) clearTimeout(this.state.endTimer)
+		hmApp.goBack()
+	},
+
 	poll() {
-		if (this.state.busy) return
+		if (this.state.busy || this.state.leaving) return
 		req('CALL_STATE', {}, 8000)
 			.then((s) => this.apply(s))
 			.catch((e) => this.setNote('Нет связи: ' + e.message))
@@ -85,6 +96,7 @@ Page(BasePage({
 	},
 
 	apply(s) {
+		if (this.state.leaving) return
 		// сообщение об ошибке команды висит несколько секунд и пропадает само
 		if (this.state.note && Date.now() - this.state.noteAt > 4000) this.state.note = ''
 		this.state.snap = s
@@ -97,9 +109,9 @@ Page(BasePage({
 		}
 		if (s.state === 'idle') {
 			// звонка нет (уже закончился и показан) — выходим
-			hmApp.goBack()
+			this.leave()
 		} else if (s.state === 'ended' && !this.state.endTimer) {
-			this.state.endTimer = setTimeout(() => hmApp.goBack(), END_SHOW_MS)
+			this.state.endTimer = setTimeout(() => this.leave(), END_SHOW_MS)
 		}
 	},
 
@@ -179,7 +191,7 @@ Page(BasePage({
 		} else if (st === 'outgoing') {
 			button(view, PAD, ROW_LOW, FULL, BTN_H, 'Отмена', () => this.command('CALL_END'), C.danger, C.danger, 26)
 		} else {
-			button(view, PAD, ROW_LOW, FULL, BTN_H, 'Назад', () => hmApp.goBack(), C.card, C.cardPress, 24)
+			button(view, PAD, ROW_LOW, FULL, BTN_H, 'Назад', () => this.leave(), C.card, C.cardPress, 24)
 		}
 	}
 }))

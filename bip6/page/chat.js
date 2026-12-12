@@ -68,7 +68,7 @@ Page(BasePage({
 		const writeW = W - PAD * 2 - refreshW - callW - gaps
 		button(head, PAD, by, writeW, 50, 'Написать', () => hmApp.gotoPage({ url: 'page/compose', param }), C.accent, C.accentPress, 22)
 		if (chat.private) {
-			button(head, PAD + writeW + 8, by, callW, 50, 'Звонок', () => this.call(chat), C.ok, C.ok, 22, 0x000000)
+			button(head, PAD + writeW + 8, by, callW, 50, 'Звонок', () => this.startCall(chat), C.ok, C.ok, 22, 0x000000)
 		}
 		button(head, W - PAD - refreshW, by, refreshW, 50, 'Обн', () => this.load(true), C.card, C.cardPress, 22)
 
@@ -530,8 +530,9 @@ Page(BasePage({
 			.catch((e) => this.flash('Ошибка: ' + e.message))
 	},
 
-	// если звонок уже идёт (в любом чате) — просто открываем его экран, иначе набираем этого собеседника
-	call(chat) {
+	// если звонок уже идёт (в любом чате) — просто открываем его экран, иначе набираем этого собеседника.
+	// Не call(): BasePage из zml подмешивает в страницу свой call() и перезаписывает одноимённый метод
+	startCall(chat) {
 		req('CALL_STATE', {}, 8000)
 			.then((s) => {
 				if (s.state !== 'idle' && s.state !== 'ended') {
